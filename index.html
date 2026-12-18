@@ -199,6 +199,76 @@ button {
   min-height: 44px;
 }
  
+/* Botão "Escolher um livro", no espaço livre abaixo da lista */
+.btn-books {
+  left: 50%;
+  top: 79.5%;
+  transform: translateX(-50%);
+  width: 46%;
+  padding: 2.2cqw 0;
+  border-radius: 999px;
+  background: #c2185b;
+  color: #fff;
+  font: bold 4.2cqw Georgia, serif;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+.btn-books[hidden] { display: none; }
+
+/* ===== TELA 5: escolher um livro ===== */
+#screen5 { --bg: url('imagemfundo03.jpeg'); }
+.books {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 72px 16px 40px;
+  background: rgba(255,240,245,0.82);
+  color: #880e4f;
+  font-family: Georgia, serif;
+}
+.books > * { max-width: 460px; margin-left: auto; margin-right: auto; }
+.books h2 { text-align: center; font-size: 1.6em; }
+.books-hint { text-align: center; margin-top: 6px; line-height: 1.4; }
+.books-msg {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+  line-height: 1.4;
+}
+.books-msg:empty { display: none; }
+.books ul { list-style: none; margin-top: 16px; }
+.books li {
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(136,14,79,0.15);
+}
+.books button { position: static; font-family: inherit; font-size: 1em; color: inherit; }
+.books .book {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+}
+.book span { flex: none; font-size: 0.85em; color: #c2185b; }
+.book:disabled { cursor: default; opacity: 0.6; }
+.books form { display: flex; gap: 8px; padding: 0 16px 14px; }
+.books input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #c2185b;
+  border-radius: 10px;
+  /* 16px evita o zoom automático do iPhone */
+  font: 16px Georgia, serif;
+}
+.books .confirm { padding: 0 16px; border-radius: 10px; background: #c2185b; color: #fff; }
+.books .confirm:disabled { opacity: 0.6; }
+
 /* ── Debug: borda vermelha nos botões para calibração ──
    Descomente para ver exatamente onde cada botão está.
    
@@ -255,7 +325,9 @@ button { outline: 2px solid red !important; }
  
     <!-- TELA 3 -->
     <div id="screen3" class="screen">
-      <div class="art"></div>
+      <div class="art">
+        <button id="btnBooks" class="btn-books" onclick="openBooks()" hidden>Escolher um livro</button>
+      </div>
       <button class="btn-back" onclick="goTo(2)" aria-label="Voltar">&#8592;</button>
     </div>
  
@@ -263,6 +335,17 @@ button { outline: 2px solid red !important; }
     <div id="screen4" class="screen">
       <div class="art"></div>
       <button class="btn-back" onclick="goTo(2)" aria-label="Voltar">&#8592;</button>
+    </div>
+ 
+    <!-- TELA 5: escolher um livro -->
+    <div id="screen5" class="screen">
+      <div class="books">
+        <h2>Escolha um livro</h2>
+        <p class="books-hint">Toque no livro que você vai dar para a Nicolly.</p>
+        <p id="booksMsg" class="books-msg" role="status"></p>
+        <ul id="booksList"></ul>
+      </div>
+      <button class="btn-back" onclick="goTo(3)" aria-label="Voltar">&#8592;</button>
     </div>
  
   </div>
@@ -330,6 +413,100 @@ window.addEventListener('DOMContentLoaded', startIntro);
 function goTo(screen) {
   document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
   document.getElementById('screen' + screen).classList.add('active');
+}
+
+// ===== ESCOLHA DE LIVROS =====
+// Link do App da Web gerado pela planilha (termina em /exec).
+// Enquanto estiver vazio, o botão "Escolher um livro" não aparece.
+const BOOKS_URL = 'https://script.google.com/macros/s/AKfycbxkW0COXF_BIu5BsvFjM63f0C4QcTZl_g3oH7Bz0yG9Ah4SskS8db51AsArdW3qYd4/exec';
+
+const booksMsg = document.getElementById('booksMsg');
+const booksList = document.getElementById('booksList');
+document.getElementById('btnBooks').hidden = !BOOKS_URL;
+
+async function callBooks(options) {
+  const response = await fetch(BOOKS_URL, options);
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.json();
+}
+
+async function openBooks() {
+  goTo(5);
+  booksList.replaceChildren();
+  booksMsg.textContent = 'Carregando os livros...';
+  try {
+    const data = await callBooks();
+    booksMsg.textContent = '';
+    renderBooks(data.livros);
+  } catch (err) {
+    booksMsg.textContent = 'Não foi possível carregar os livros. Confira sua internet, volte e tente de novo.';
+  }
+}
+
+function renderBooks(books) {
+  booksList.replaceChildren(...books.map(book => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    const status = document.createElement('span');
+    button.className = 'book';
+    button.disabled = book.escolhido;
+    status.textContent = book.escolhido ? 'Já escolhido 💝' : 'Escolher';
+    button.append(book.titulo, status);
+    button.addEventListener('click', () => showBookForm(item, book.titulo));
+    item.append(button);
+    return item;
+  }));
+}
+
+function showBookForm(item, title) {
+  if (item.querySelector('form')) return;
+  // Não troca de livro enquanto uma reserva está sendo enviada
+  const open = booksList.querySelector('form');
+  if (open && open.querySelector('.confirm').disabled) return;
+  if (open) open.remove();
+  booksMsg.textContent = '';
+
+  const form = document.createElement('form');
+  const input = document.createElement('input');
+  const confirm = document.createElement('button');
+  input.placeholder = 'Seu nome';
+  input.setAttribute('aria-label', 'Seu nome');
+  input.autocomplete = 'name';
+  input.maxLength = 60;
+  input.required = true;
+  confirm.className = 'confirm';
+  confirm.textContent = 'Confirmar';
+  form.append(input, confirm);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (name) reserveBook(title, name, confirm);
+  });
+  item.append(form);
+  input.focus();
+}
+
+async function reserveBook(title, name, confirm) {
+  confirm.disabled = true;
+  confirm.textContent = 'Enviando...';
+  let message;
+  try {
+    // Corpo em texto simples: o Apps Script não aceita a checagem (preflight) de JSON
+    const data = await callBooks({
+      method: 'POST',
+      body: JSON.stringify({ livro: title, nome: name })
+    });
+    if (data.livros) renderBooks(data.livros);
+    if (data.ok) {
+      message = 'Obrigada, ' + name + '! O livro "' + title + '" ficou reservado para você. 💕';
+    } else if (data.erro === 'ja_escolhido') {
+      message = 'Alguém acabou de escolher "' + title + '". Escolha outro, por favor.';
+    }
+  } catch (err) {}
+  booksMsg.textContent = message || 'Não foi possível reservar. Tente de novo.';
+  confirm.disabled = false;
+  confirm.textContent = 'Confirmar';
+  booksMsg.scrollIntoView({ block: 'center' });
 }
 </script>
  
